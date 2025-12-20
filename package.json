@@ -10,8 +10,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "prepare": "husky",
-    "start:basic": "node src/basic-server.js",
-    "start:api": "node src/api-server.js"
+    "start:api": "node src/api-server.js",
+    "migrate:up": "node-pg-migrate -d $DIRECT_URL -m migrations up",
+    "migrate:down": "node-pg-migrate -d $DIRECT_URL -m migrations down"
   },
   "repository": {
     "type": "git",
@@ -40,6 +41,11 @@
     ]
   },
   "dependencies": {
-    "express": "^5.2.1"
+    "cors": "^2.8.5",
+    "dotenv": "^17.2.3",
+    "express": "^5.2.1",
+    "joi": "^18.0.2",
+    "node-pg-migrate": "^8.0.4",
+    "pg": "^8.16.3"
   }
 }

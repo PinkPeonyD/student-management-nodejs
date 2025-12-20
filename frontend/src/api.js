@@ -49,12 +49,6 @@ export const api = {
   getAverageAge() {
     return request('/api/students/average-age');
   },
-  saveStudents() {
-    return request('/api/students/save', { method: 'POST' });
-  },
-  loadStudents() {
-    return request('/api/students/load', { method: 'POST' });
-  },
   startBackup() {
     return request('/api/backup/start', { method: 'POST' });
   },

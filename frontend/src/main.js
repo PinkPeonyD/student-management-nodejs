@@ -1,13 +1,7 @@
 import './style.css';
-import { api, API_BASE } from './api';
+import { api } from './api';
 
 const app = document.querySelector('#app');
-
-const sampleDataset = [
-  { id: '1', name: 'John Doe', age: 20, group: 2 },
-  { id: '2', name: 'Jane Smith', age: 23, group: 3 },
-  { id: '3', name: 'Mike Johnson', age: 18, group: 2 },
-];
 
 const state = {
   students: [],
@@ -24,7 +18,6 @@ app.innerHTML = `
       <div>
         <p class="text-sm text-slate-400 mb-1 uppercase tracking-[0.2em]">Student Management</p>
         <h1 class="text-3xl md:text-4xl font-display font-semibold">API Dashboard</h1>
-        <p class="text-slate-400 text-sm mt-2">Работает с ${API_BASE}. </p>
       </div>
     </header>
 
@@ -57,12 +50,6 @@ app.innerHTML = `
           </div>
         </form>
         <p id="edit-hint" class="text-sm text-cyan-200 hidden">Режим редактирования: после сохранения форма вернётся в обычный режим.</p>
-
-        <div class="flex flex-wrap gap-2">
-          <button id="save-btn" class="btn btn-ghost">Сохранить в файл</button>
-          <button id="load-btn" class="btn btn-ghost">Загрузить из файла</button>
-          <button id="refresh-btn" class="btn btn-ghost">Обновить список</button>
-        </div>
       </div>
 
       <div class="card space-y-4">
@@ -93,25 +80,12 @@ app.innerHTML = `
     </section>
 
     <section class="grid lg:grid-cols-3 gap-4">
-      <div class="card lg:col-span-2">
+      <div class="card lg:col-span-3">
         <div class="flex items-center justify-between mb-3">
           <h2 class="text-xl font-semibold">Список студентов</h2>
           <span class="pill" id="students-count">0 записей</span>
         </div>
         <div id="students-table" class="space-y-3"></div>
-      </div>
-
-      <div class="card space-y-3">
-        <div>
-          <p class="text-sm text-slate-400 uppercase tracking-[0.2em] mb-1">Замена коллекции</p>
-          <h2 class="text-xl font-semibold">PUT /api/students</h2>
-          <p class="text-slate-400 text-sm">Отправь массив JSON - заменит коллекцию на сервере.</p>
-        </div>
-        <textarea id="bulk-json" class="input h-40 font-mono text-sm" spellcheck="false"></textarea>
-        <div class="flex flex-wrap gap-2">
-          <button id="replace-btn" class="btn btn-primary flex-1">Заменить коллекцию</button>
-          <button id="sample-btn" class="btn btn-ghost">Заполнить примером</button>
-        </div>
       </div>
     </section>
   </div>
@@ -126,18 +100,12 @@ const refs = {
   age: document.getElementById('age'),
   group: document.getElementById('group'),
   editHint: document.getElementById('edit-hint'),
-  saveBtn: document.getElementById('save-btn'),
-  loadBtn: document.getElementById('load-btn'),
-  refreshBtn: document.getElementById('refresh-btn'),
   avgBadge: document.getElementById('average-age'),
   table: document.getElementById('students-table'),
   count: document.getElementById('students-count'),
   groupForm: document.getElementById('group-form'),
   groupInput: document.getElementById('group-filter'),
   groupResults: document.getElementById('group-results'),
-  bulkInput: document.getElementById('bulk-json'),
-  replaceBtn: document.getElementById('replace-btn'),
-  sampleBtn: document.getElementById('sample-btn'),
   backupStatus: document.getElementById('backup-status'),
   backupInterval: document.getElementById('backup-interval'),
   backupStart: document.getElementById('backup-start'),
@@ -188,7 +156,7 @@ function renderStudents() {
     return;
   }
 
-  const rows = state.students
+  refs.table.innerHTML = state.students
     .map(
       (s) => `
       <div class="glass rounded-xl p-3 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
@@ -205,8 +173,6 @@ function renderStudents() {
     `
     )
     .join('');
-
-  refs.table.innerHTML = rows;
   refs.table.querySelectorAll('button').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       const { action, id } = e.currentTarget.dataset;
@@ -221,10 +187,6 @@ function renderStudents() {
   });
 }
 
-async function loadStudents() {
-  await withBusy(refs.refreshBtn, fetchStudentsAndRender);
-}
-
 async function refreshAverage() {
   const data = await api.getAverageAge();
   state.averageAge = data.averageAge ?? 0;
@@ -232,8 +194,7 @@ async function refreshAverage() {
 }
 
 async function fetchStudentsAndRender() {
-  const data = await api.getStudents();
-  state.students = data;
+  state.students = await api.getStudents();
   renderStudents();
   await refreshAverage();
 }
@@ -274,23 +235,6 @@ refs.form.addEventListener('submit', async (e) => {
 
 refs.resetBtn.addEventListener('click', () => setEditing(null));
 
-refs.saveBtn.addEventListener('click', () =>
-  withBusy(refs.saveBtn, async () => {
-    await api.saveStudents();
-    showToast('Сохранено в файл');
-  })
-);
-
-refs.loadBtn.addEventListener('click', () =>
-  withBusy(refs.loadBtn, async () => {
-    await api.loadStudents();
-    showToast('Загружено из файла');
-    await fetchStudentsAndRender();
-  })
-);
-
-refs.refreshBtn.addEventListener('click', () => loadStudents());
-
 refs.groupForm.addEventListener('submit', (e) => {
   e.preventDefault();
   const value = refs.groupInput.value.trim();
@@ -312,29 +256,6 @@ refs.groupForm.addEventListener('submit', (e) => {
       : '<p class="text-slate-400 text-sm">Ничего не найдено.</p>';
   });
 });
-
-function fillSample() {
-  refs.bulkInput.value = JSON.stringify(sampleDataset, null, 2);
-}
-fillSample();
-
-refs.sampleBtn.addEventListener('click', fillSample);
-
-refs.replaceBtn.addEventListener('click', () =>
-  withBusy(refs.replaceBtn, async () => {
-    try {
-      const parsed = JSON.parse(refs.bulkInput.value || '[]');
-      if (!Array.isArray(parsed)) {
-        throw new Error('Нужен JSON-массив');
-      }
-      await api.replaceStudents(parsed);
-      showToast('Коллекция заменена');
-      await fetchStudentsAndRender();
-    } catch (error) {
-      showToast(error.message || 'Не удалось заменить', 'error');
-    }
-  })
-);
 
 async function refreshBackup() {
   const status = await api.backupStatus();

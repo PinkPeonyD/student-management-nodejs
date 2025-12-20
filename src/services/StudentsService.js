@@ -1,22 +1,35 @@
 const EventEmitter = require('events');
-const Student = require('../models/Student');
-const { saveStudents, loadStudents } = require('../utils/FileUtils');
+const db = require('../db');
 
 class StudentsService extends EventEmitter {
-  constructor(initialStudents = [], options = {}) {
+  constructor(options = {}) {
     super();
-    const { storagePath = null, logger = console } = options;
-    this.students = [...initialStudents];
-    this.storagePath = storagePath;
+    const { logger = console } = options;
     this.logger = logger;
+    this.db = db;
+  }
+
+  mapRow(row) {
+    if (!row) return null;
+    return {
+      id: String(row.id),
+      name: row.name,
+      age: row.age,
+      group: row.group_name,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
   }
 
   async addStudent(name, age, group) {
     try {
-      const id = String(Date.now());
-      const student = new Student(id, name, age, group);
-      this.students.push(student);
-      await this.persistStudents();
+      const { rows } = await this.db.query(
+        `insert into students (name, age, group_name)
+         values ($1, $2, $3)
+         returning id, name, age, group_name, created_at, updated_at`,
+        [name, age, group]
+      );
+      const student = this.mapRow(rows[0]);
       this.emit('student:added', student);
       return student;
     } catch (error) {
@@ -26,30 +39,24 @@ class StudentsService extends EventEmitter {
   }
 
   async removeStudent(id) {
-    const existing = this.getStudentById(id);
-    if (!existing) {
+    const numericId = Number(id);
+    const { rows } = await this.db.query(
+      `delete from students where id = $1
+         returning id, name, age, group_name, created_at, updated_at`,
+      [numericId]
+    );
+    if (!rows[0]) {
       const notFoundError = new Error(`Student with id ${id} not found`);
+      notFoundError.status = 404;
       this.emit('student:error', notFoundError);
       throw notFoundError;
     }
-    try {
-      this.students = this.students.filter((s) => s.id !== id);
-      await this.persistStudents();
-      this.emit('student:removed', existing);
-    } catch (error) {
-      this.emit('student:error', error);
-      throw new Error(`Failed to remove student: ${error.message}`);
-    }
+    const removed = this.mapRow(rows[0]);
+    this.emit('student:removed', removed);
+    return removed;
   }
 
   async updateStudent(id, updates = {}) {
-    const existing = this.getStudentById(id);
-    if (!existing) {
-      const notFoundError = new Error(`Student with id ${id} not found`);
-      this.emit('student:error', notFoundError);
-      throw notFoundError;
-    }
-
     const allowed = ['name', 'age', 'group'];
     const payload = Object.fromEntries(
       Object.entries(updates).filter(
@@ -61,15 +68,40 @@ class StudentsService extends EventEmitter {
       throw new Error('No valid fields provided for update');
     }
 
-    try {
-      Object.assign(existing, payload);
-      await this.persistStudents();
-      this.emit('student:updated', existing);
-      return existing;
-    } catch (error) {
-      this.emit('student:error', error);
-      throw new Error(`Failed to update student: ${error.message}`);
+    const sets = [];
+    const values = [];
+    let idx = 1;
+
+    if (payload.name !== undefined) {
+      sets.push(`name = $${idx++}`);
+      values.push(payload.name);
     }
+    if (payload.age !== undefined) {
+      sets.push(`age = $${idx++}`);
+      values.push(payload.age);
+    }
+    if (payload.group !== undefined) {
+      sets.push(`group_name = $${idx++}`);
+      values.push(payload.group);
+    }
+
+    sets.push('updated_at = now()');
+    values.push(Number(id));
+
+    const { rows } = await this.db.query(
+      `update students set ${sets.join(', ')} where id = $${idx}
+         returning id, name, age, group_name, created_at, updated_at`,
+      values
+    );
+    if (!rows[0]) {
+      const notFoundError = new Error(`Student with id ${id} not found`);
+      notFoundError.status = 404;
+      this.emit('student:error', notFoundError);
+      throw notFoundError;
+    }
+    const updated = this.mapRow(rows[0]);
+    this.emit('student:updated', updated);
+    return updated;
   }
 
   async replaceAll(studentsArray = []) {
@@ -77,75 +109,71 @@ class StudentsService extends EventEmitter {
       throw new Error('New students collection must be an array');
     }
 
+    const client = await this.db.connect();
     try {
-      const now = Date.now();
-      this.students = studentsArray.map(
-        (s, index) =>
-          new Student(String(s.id ?? `${now}-${index}`), s.name, s.age, s.group)
-      );
-      await this.persistStudents();
-      this.emit('student:replaced', this.getAllStudents());
-      return this.getAllStudents();
+      await client.query('BEGIN');
+      await client.query('TRUNCATE students RESTART IDENTITY');
+
+      const inserted = [];
+      for (const s of studentsArray) {
+        const { rows } = await client.query(
+          `insert into students (name, age, group_name)
+           values ($1, $2, $3)
+           returning id, name, age, group_name, created_at, updated_at`,
+          [s.name, s.age, s.group]
+        );
+        inserted.push(this.mapRow(rows[0]));
+      }
+
+      await client.query('COMMIT');
+      this.emit('student:replaced', inserted);
+      return inserted;
     } catch (error) {
+      await client.query('ROLLBACK');
       this.emit('student:error', error);
       throw new Error(`Failed to replace students: ${error.message}`);
+    } finally {
+      client.release();
     }
   }
 
-  async loadFromFile(filePath = this.storagePath) {
-    if (!filePath) {
-      throw new Error('No storage path configured for loading');
-    }
-    try {
-      const data = await loadStudents(filePath);
-      this.students = data.map(
-        (item) => new Student(item.id, item.name, item.age, item.group)
-      );
-      this.emit('student:loaded', this.getAllStudents());
-      return this.getAllStudents();
-    } catch (error) {
-      this.emit('student:error', error);
-      throw new Error(`Failed to load students: ${error.message}`);
-    }
-  }
-
-  getStudentById(id) {
-    const student = this.students.find((s) => s.id === id);
+  async getStudentById(id) {
+    const numericId = Number(id);
+    const { rows } = await this.db.query(
+      'select id, name, age, group_name, created_at, updated_at from students where id = $1',
+      [numericId]
+    );
+    const student = this.mapRow(rows[0]);
     this.emit('student:retrieved', { id, student });
     return student;
   }
 
-  getStudentsByGroup(group) {
-    const students = this.students.filter((s) => s.group === group);
+  async getStudentsByGroup(group) {
+    const { rows } = await this.db.query(
+      'select id, name, age, group_name, created_at, updated_at from students where group_name = $1 order by id',
+      [group]
+    );
+    const students = rows.map((row) => this.mapRow(row));
     this.emit('student:group', { group, students });
     return students;
   }
 
-  getAllStudents() {
-    const snapshot = [...this.students];
+  async getAllStudents() {
+    const { rows } = await this.db.query(
+      'select id, name, age, group_name, created_at, updated_at from students order by id'
+    );
+    const snapshot = rows.map((row) => this.mapRow(row));
     this.emit('student:list', snapshot);
     return snapshot;
   }
 
-  calculateAverageAge() {
-    if (this.students.length === 0) return 0;
-    const average =
-      this.students.reduce((sum, s) => sum + s.age, 0) / this.students.length;
-    this.emit('student:average', average);
-    return average;
-  }
-
-  async persistStudents() {
-    if (!this.storagePath) return;
-    try {
-      await saveStudents(this.students, this.storagePath);
-    } catch (error) {
-      if (this.logger && typeof this.logger.log === 'function') {
-        this.logger.log('Failed to persist students:', error.message);
-      }
-      this.emit('student:error', error);
-      throw error;
-    }
+  async calculateAverageAge() {
+    const { rows } = await this.db.query(
+      'select avg(age)::float as average from students'
+    );
+    const average = Number(rows[0]?.average ?? 0);
+    this.emit('student:average', average || 0);
+    return average || 0;
   }
 }
 
