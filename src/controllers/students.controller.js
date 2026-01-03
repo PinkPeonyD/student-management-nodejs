@@ -40,7 +40,8 @@ class StudentsController {
       const student = await this.service.addStudent(
         req.body.name,
         req.body.age,
-        req.body.group
+        req.body.group,
+        req.body.userId
       );
       res.status(201).json(student);
     } catch (error) {
@@ -54,6 +55,7 @@ class StudentsController {
         name: s.name,
         age: s.age,
         group: s.group,
+        userId: s.userId,
       }));
       const replaced = await this.service.replaceAll(sanitized);
       res.json(replaced);
@@ -68,6 +70,7 @@ class StudentsController {
       if (req.body.name !== undefined) payload.name = req.body.name;
       if (req.body.age !== undefined) payload.age = req.body.age;
       if (req.body.group !== undefined) payload.group = req.body.group;
+      if (req.body.userId !== undefined) payload.userId = req.body.userId;
 
       const updated = await this.service.updateStudent(req.params.id, payload);
       res.json(updated);
