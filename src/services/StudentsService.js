@@ -1,12 +1,16 @@
 const EventEmitter = require('events');
-const db = require('../db');
+const BaseService = require('./BaseService');
 
 class StudentsService extends EventEmitter {
   constructor(options = {}) {
     super();
-    const { logger = console } = options;
+    const { logger = console, dbClient } = options;
     this.logger = logger;
-    this.db = db;
+    this.db = dbClient || new BaseService(options).db;
+  }
+
+  columns() {
+    return 'id, name, age, group_name, user_id, created_at, updated_at';
   }
 
   mapRow(row) {
@@ -16,24 +20,33 @@ class StudentsService extends EventEmitter {
       name: row.name,
       age: row.age,
       group: row.group_name,
+      userId: row.user_id,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
   }
 
-  async addStudent(name, age, group) {
+  async addStudent(name, age, group, userId = null) {
     try {
+      if (userId === null || userId === undefined) {
+        const error = new Error('userId is required to create a student');
+        error.status = 400;
+        throw error;
+      }
       const { rows } = await this.db.query(
-        `insert into students (name, age, group_name)
-         values ($1, $2, $3)
-         returning id, name, age, group_name, created_at, updated_at`,
-        [name, age, group]
+        `insert into students (name, age, group_name, user_id)
+         values ($1, $2, $3, $4)
+         returning id, name, age, group_name, user_id, created_at, updated_at`,
+        [name, age, group, userId]
       );
       const student = this.mapRow(rows[0]);
       this.emit('student:added', student);
       return student;
     } catch (error) {
       this.emit('student:error', error);
+      if (error.status) {
+        throw error;
+      }
       throw new Error(`Failed to add student: ${error.message}`);
     }
   }
@@ -42,7 +55,7 @@ class StudentsService extends EventEmitter {
     const numericId = Number(id);
     const { rows } = await this.db.query(
       `delete from students where id = $1
-         returning id, name, age, group_name, created_at, updated_at`,
+         returning id, name, age, group_name, user_id, created_at, updated_at`,
       [numericId]
     );
     if (!rows[0]) {
@@ -57,7 +70,7 @@ class StudentsService extends EventEmitter {
   }
 
   async updateStudent(id, updates = {}) {
-    const allowed = ['name', 'age', 'group'];
+    const allowed = ['name', 'age', 'group', 'userId'];
     const payload = Object.fromEntries(
       Object.entries(updates).filter(
         ([key, value]) => allowed.includes(key) && value !== undefined
@@ -84,13 +97,17 @@ class StudentsService extends EventEmitter {
       sets.push(`group_name = $${idx++}`);
       values.push(payload.group);
     }
+    if (payload.userId !== undefined) {
+      sets.push(`user_id = $${idx++}`);
+      values.push(payload.userId);
+    }
 
     sets.push('updated_at = now()');
     values.push(Number(id));
 
     const { rows } = await this.db.query(
       `update students set ${sets.join(', ')} where id = $${idx}
-         returning id, name, age, group_name, created_at, updated_at`,
+         returning id, name, age, group_name, user_id, created_at, updated_at`,
       values
     );
     if (!rows[0]) {
@@ -108,19 +125,27 @@ class StudentsService extends EventEmitter {
     if (!Array.isArray(studentsArray)) {
       throw new Error('New students collection must be an array');
     }
+    const missingUserId = studentsArray.find(
+      (student) => student.userId === null || student.userId === undefined
+    );
+    if (missingUserId) {
+      const error = new Error('userId is required for every student');
+      error.status = 400;
+      throw error;
+    }
 
     const client = await this.db.connect();
     try {
       await client.query('BEGIN');
-      await client.query('TRUNCATE students RESTART IDENTITY');
+      await client.query('TRUNCATE students RESTART IDENTITY CASCADE');
 
       const inserted = [];
       for (const s of studentsArray) {
         const { rows } = await client.query(
-          `insert into students (name, age, group_name)
-           values ($1, $2, $3)
-           returning id, name, age, group_name, created_at, updated_at`,
-          [s.name, s.age, s.group]
+          `insert into students (name, age, group_name, user_id)
+           values ($1, $2, $3, $4)
+           returning id, name, age, group_name, user_id, created_at, updated_at`,
+          [s.name, s.age, s.group, s.userId || null]
         );
         inserted.push(this.mapRow(rows[0]));
       }
@@ -140,7 +165,7 @@ class StudentsService extends EventEmitter {
   async getStudentById(id) {
     const numericId = Number(id);
     const { rows } = await this.db.query(
-      'select id, name, age, group_name, created_at, updated_at from students where id = $1',
+      `select ${this.columns()} from students where id = $1`,
       [numericId]
     );
     const student = this.mapRow(rows[0]);
@@ -150,7 +175,7 @@ class StudentsService extends EventEmitter {
 
   async getStudentsByGroup(group) {
     const { rows } = await this.db.query(
-      'select id, name, age, group_name, created_at, updated_at from students where group_name = $1 order by id',
+      `select ${this.columns()} from students where group_name = $1 order by id`,
       [group]
     );
     const students = rows.map((row) => this.mapRow(row));
@@ -160,7 +185,7 @@ class StudentsService extends EventEmitter {
 
   async getAllStudents() {
     const { rows } = await this.db.query(
-      'select id, name, age, group_name, created_at, updated_at from students order by id'
+      `select ${this.columns()} from students order by id`
     );
     const snapshot = rows.map((row) => this.mapRow(row));
     this.emit('student:list', snapshot);
@@ -174,6 +199,16 @@ class StudentsService extends EventEmitter {
     const average = Number(rows[0]?.average ?? 0);
     this.emit('student:average', average || 0);
     return average || 0;
+  }
+
+  async findByUserId(userId) {
+    const { rows } = await this.db.query(
+      `select ${this.columns()}
+       from students
+       where user_id = $1`,
+      [userId]
+    );
+    return this.mapRow(rows[0]);
   }
 }
 
