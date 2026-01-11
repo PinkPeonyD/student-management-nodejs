@@ -1,5 +1,6 @@
 const { Pool } = require('pg');
 const dotenv = require('dotenv');
+const Logger = require('./utils/Logger');
 
 dotenv.config();
 
@@ -12,8 +13,10 @@ const pool = new Pool({
   ssl: { rejectUnauthorized: false },
 });
 
+const logger = new Logger(false, false);
+
 pool.on('error', (err) => {
-  console.error('Unexpected Postgres error', err);
+  logger.error('Unexpected Postgres error', err);
 });
 
 module.exports = pool;

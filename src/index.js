@@ -20,7 +20,7 @@ const logger = new Logger(verbose, quiet);
 const BACKUP_DIR = path.join(__dirname, '..', 'backups');
 
 async function main() {
-  const service = new StudentsService({ logger });
+  const service = new StudentsService();
   const backupManager = new BackupManager(() => service.getAllStudents(), {
     backupDir: BACKUP_DIR,
     logger,
@@ -36,7 +36,13 @@ async function main() {
     logger.log('Current students:', await service.getAllStudents());
 
     logger.log('\nAdding a demo student');
-    const newStudent = await service.addStudent('Alice Brown', 21, '3');
+    const demoUserId = '8ae954b4-58a7-4fdd-839f-7b320d5d8988';
+    const newStudent = await service.addStudent(
+      'Alice Brown',
+      21,
+      '3',
+      demoUserId
+    );
     logger.log('Added student:', newStudent);
 
     logger.log('\nGetting student by ID');

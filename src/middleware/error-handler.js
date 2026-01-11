@@ -15,10 +15,18 @@ function normalizeError(err) {
   return { status, body };
 }
 
-// eslint-disable-next-line no-unused-vars
-function errorHandler(err, _req, res, _next) {
-  const { status, body } = normalizeError(err);
-  res.status(status).json(body);
-}
+const createErrorHandler =
+  (logger = console) =>
+  // eslint-disable-next-line no-unused-vars
+  (err, req, res, _next) => {
+    const { status, body } = normalizeError(err);
+    if (logger?.error) {
+      logger.error(
+        `Request failed: ${req.method} ${req.originalUrl}`,
+        body.error
+      );
+    }
+    res.status(status).json(body);
+  };
 
-module.exports = errorHandler;
+module.exports = createErrorHandler;
