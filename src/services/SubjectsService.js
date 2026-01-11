@@ -2,9 +2,9 @@ const BaseService = require('./BaseService');
 
 class SubjectsService {
   constructor(options = {}) {
-    const { logger = console, dbClient } = options;
-    this.logger = logger;
-    this.db = dbClient || new BaseService(options).db;
+    const { dbClient, logger } = options;
+    this.db = dbClient || new BaseService({ dbClient }).db;
+    this.logger = logger || console;
   }
 
   mapSubject(row) {
@@ -17,6 +17,9 @@ class SubjectsService {
   }
 
   async getAll() {
+    if (this.logger?.debug) {
+      this.logger.debug('Fetching subjects list');
+    }
     const { rows } = await this.db.query(
       'select id, subject_name, created_at from subjects order by subject_name asc'
     );
@@ -30,10 +33,17 @@ class SubjectsService {
        returning id, subject_name, created_at`,
       [subjectName]
     );
-    return this.mapSubject(rows[0]);
+    const subject = this.mapSubject(rows[0]);
+    if (this.logger?.info) {
+      this.logger.info(`Subject created: ${subjectName}`);
+    }
+    return subject;
   }
 
   async getById(id) {
+    if (this.logger?.debug) {
+      this.logger.debug(`Fetching subject by id: ${id}`);
+    }
     const { rows } = await this.db.query(
       'select id, subject_name, created_at from subjects where id = $1',
       [Number(id)]
@@ -47,7 +57,17 @@ class SubjectsService {
        returning id, subject_name, created_at`,
       [Number(id)]
     );
-    return this.mapSubject(rows[0]);
+    const removed = this.mapSubject(rows[0]);
+    if (!removed) {
+      if (this.logger?.warn) {
+        this.logger.warn(`Subject not found for removal: ${id}`);
+      }
+      return null;
+    }
+    if (this.logger?.info) {
+      this.logger.info(`Subject removed: ${removed.id}`);
+    }
+    return removed;
   }
 }
 

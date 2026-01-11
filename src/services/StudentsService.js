@@ -4,9 +4,8 @@ const BaseService = require('./BaseService');
 class StudentsService extends EventEmitter {
   constructor(options = {}) {
     super();
-    const { logger = console, dbClient } = options;
-    this.logger = logger;
-    this.db = dbClient || new BaseService(options).db;
+    const { dbClient } = options;
+    this.db = dbClient || new BaseService({ dbClient }).db;
   }
 
   columns() {
@@ -78,7 +77,9 @@ class StudentsService extends EventEmitter {
     );
 
     if (Object.keys(payload).length === 0) {
-      throw new Error('No valid fields provided for update');
+      const error = new Error('No valid fields provided for update');
+      error.status = 400;
+      throw error;
     }
 
     const sets = [];

@@ -2,9 +2,9 @@ const BaseService = require('./BaseService');
 
 class GradesService {
   constructor(options = {}) {
-    const { logger = console, dbClient } = options;
-    this.logger = logger;
-    this.db = dbClient || new BaseService(options).db;
+    const { dbClient, logger } = options;
+    this.db = dbClient || new BaseService({ dbClient }).db;
+    this.logger = logger || console;
   }
 
   baseSelect() {
@@ -49,10 +49,19 @@ class GradesService {
     );
 
     const created = rows[0];
-    return this.getGradeById(created.id);
+    const result = await this.getGradeById(created.id);
+    if (this.logger?.info) {
+      this.logger.info(
+        `Grade created: student ${studentId}, subject ${subjectId}, grade ${grade}`
+      );
+    }
+    return result;
   }
 
   async getGradeById(id) {
+    if (this.logger?.debug) {
+      this.logger.debug(`Fetching grade by id: ${id}`);
+    }
     const { rows } = await this.db.query(
       `${this.baseSelect()} where g.id = $1`,
       [id]
@@ -61,6 +70,9 @@ class GradesService {
   }
 
   async getGradesByStudentId(studentId) {
+    if (this.logger?.debug) {
+      this.logger.debug(`Fetching grades for student: ${studentId}`);
+    }
     const { rows } = await this.db.query(
       `${this.baseSelect()}
        where g.student_id = $1

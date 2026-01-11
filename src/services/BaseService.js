@@ -2,8 +2,7 @@ const db = require('../db');
 
 class BaseService {
   constructor(options = {}) {
-    const { logger = console, dbClient = db } = options;
-    this.logger = logger;
+    const { dbClient = db } = options;
     this.db = dbClient;
   }
 }

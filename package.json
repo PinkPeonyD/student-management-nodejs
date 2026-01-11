@@ -2,15 +2,16 @@
   "name": "node_js",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
+  "main": "src/api-server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "jest",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "prepare": "husky",
     "start:api": "node src/api-server.js",
+    "start:cli": "node src/index.js",
     "migrate:up": "node-pg-migrate -d $DIRECT_URL -m migrations up",
     "migrate:down": "node-pg-migrate -d $DIRECT_URL -m migrations down"
   },
@@ -31,8 +32,10 @@
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-prettier": "^5.5.4",
     "husky": "^9.1.7",
+    "jest": "^29.7.0",
     "lint-staged": "^16.2.6",
-    "prettier": "^3.6.2"
+    "prettier": "^3.6.2",
+    "supertest": "^7.0.0"
   },
   "lint-staged": {
     "*.js": [
@@ -45,9 +48,12 @@
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
     "express": "^5.2.1",
+    "express-status-monitor": "^1.3.4",
     "joi": "^18.0.2",
     "jsonwebtoken": "^9.0.3",
     "node-pg-migrate": "^8.0.4",
-    "pg": "^8.16.3"
+    "pg": "^8.16.3",
+    "swagger-ui-express": "^5.0.0",
+    "winston": "^3.11.0"
   }
 }

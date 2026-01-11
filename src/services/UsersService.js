@@ -3,9 +3,9 @@ const BaseService = require('./BaseService');
 
 class UsersService {
   constructor(options = {}) {
-    const { logger = console, dbClient } = options;
-    this.logger = logger;
-    this.db = dbClient || new BaseService(options).db;
+    const { dbClient, logger } = options;
+    this.db = dbClient || new BaseService({ dbClient }).db;
+    this.logger = logger || console;
   }
 
   mapUser(row) {
@@ -30,14 +30,23 @@ class UsersService {
     );
     const role = rows[0];
     if (!role) {
+      if (this.logger?.warn) {
+        this.logger.warn(`Role "${roleName}" not found`);
+      }
       const error = new Error(`Role "${roleName}" not found`);
       error.status = 400;
       throw error;
+    }
+    if (this.logger?.debug) {
+      this.logger.debug(`Resolved role id for "${roleName}"`);
     }
     return role.id;
   }
 
   async findByEmail(email) {
+    if (this.logger?.debug) {
+      this.logger.debug(`Looking up user by email: ${email}`);
+    }
     const { rows } = await this.db.query(
       `select u.id, u.name, u.surname, u.email, u.password_hash, u.role_id, u.created_at, u.updated_at,
               r.name as role_name
@@ -50,6 +59,9 @@ class UsersService {
   }
 
   async findById(id) {
+    if (this.logger?.debug) {
+      this.logger.debug(`Looking up user by id: ${id}`);
+    }
     const { rows } = await this.db.query(
       `select u.id, u.name, u.surname, u.email, u.password_hash, u.role_id, u.created_at, u.updated_at,
               r.name as role_name
@@ -71,7 +83,11 @@ class UsersService {
       [id, name, surname, email, passwordHash, roleId]
     );
     const createdId = rows[0]?.id;
-    return this.findById(createdId);
+    const user = await this.findById(createdId);
+    if (this.logger?.info) {
+      this.logger.info(`User created: ${createdId} (${email})`);
+    }
+    return user;
   }
 }
 

@@ -20,7 +20,7 @@ const logger = new Logger(verbose, quiet);
 const BACKUP_DIR = path.join(__dirname, '..', 'backups');
 
 async function main() {
-  const service = new StudentsService({ logger });
+  const service = new StudentsService();
   const backupManager = new BackupManager(() => service.getAllStudents(), {
     backupDir: BACKUP_DIR,
     logger,

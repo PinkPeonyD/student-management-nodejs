@@ -8,10 +8,10 @@ class AuthService {
     const {
       usersService,
       studentsService,
+      logger,
       jwtSecret = process.env.JWT_SECRET,
       jwtExpiresIn = process.env.JWT_EXPIRES_IN || '2h',
       saltRounds = Number(process.env.BCRYPT_SALT_ROUNDS || 10),
-      logger = console,
     } = options;
 
     if (!usersService || !studentsService) {
@@ -26,7 +26,7 @@ class AuthService {
     this.jwtSecret = jwtSecret;
     this.jwtExpiresIn = jwtExpiresIn;
     this.saltRounds = saltRounds;
-    this.logger = logger;
+    this.logger = logger || console;
   }
 
   toPublicUser(user, studentId) {
@@ -60,6 +60,9 @@ class AuthService {
     const { name, surname, email, password, age, group } = payload;
     const existing = await this.usersService.findByEmail(email);
     if (existing) {
+      if (this.logger?.warn) {
+        this.logger.warn(`Registration blocked for existing email: ${email}`);
+      }
       const error = new Error('User with this email already exists');
       error.status = 409;
       throw error;
@@ -70,12 +73,12 @@ class AuthService {
       await client.query('BEGIN');
 
       const txUsersService = new UsersService({
-        logger: this.logger,
         dbClient: client,
+        logger: this.logger,
       });
       const txStudentsService = new StudentsService({
-        logger: this.logger,
         dbClient: client,
+        logger: this.logger,
       });
 
       const passwordHash = await bcrypt.hash(password, this.saltRounds);
@@ -97,13 +100,24 @@ class AuthService {
       await client.query('COMMIT');
 
       const token = this.generateToken(user, student.id);
+      if (this.logger?.info) {
+        this.logger.info(
+          `Student registered: user ${user.id}, student ${student.id}`
+        );
+      }
       return { token, user: this.toPublicUser(user, student.id) };
     } catch (error) {
       await client.query('ROLLBACK');
       if (error.code === '23505') {
+        if (this.logger?.warn) {
+          this.logger.warn(`Registration conflict for email: ${email}`);
+        }
         const err = new Error('User with this email already exists');
         err.status = 409;
         throw err;
+      }
+      if (this.logger?.error) {
+        this.logger.error('Failed to register student:', error.message);
       }
       throw error;
     } finally {
@@ -114,6 +128,9 @@ class AuthService {
   async login(email, password) {
     const user = await this.usersService.findByEmail(email);
     if (!user) {
+      if (this.logger?.warn) {
+        this.logger.warn(`Login failed for email: ${email}`);
+      }
       const error = new Error('Invalid credentials');
       error.status = 401;
       throw error;
@@ -121,6 +138,9 @@ class AuthService {
 
     const passwordMatches = await bcrypt.compare(password, user.passwordHash);
     if (!passwordMatches) {
+      if (this.logger?.warn) {
+        this.logger.warn(`Login failed for email: ${email}`);
+      }
       const error = new Error('Invalid credentials');
       error.status = 401;
       throw error;
@@ -133,6 +153,9 @@ class AuthService {
     }
 
     const token = this.generateToken(user, studentId);
+    if (this.logger?.info) {
+      this.logger.info(`User logged in: ${user.id}`);
+    }
     return { token, user: this.toPublicUser(user, studentId) };
   }
 }
