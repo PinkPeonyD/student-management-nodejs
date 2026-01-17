@@ -1,5 +1,6 @@
 const express = require('express');
 const cors = require('cors');
+const compression = require('compression');
 const swaggerUi = require('swagger-ui-express');
 const swaggerDocument = require('./docs/openapi.json');
 const createStudentsRouter = require('./routes/students.router');
@@ -56,14 +57,15 @@ const createApp = ({
       allowedHeaders: ['Content-Type', 'Accept', 'Authorization'],
     })
   );
+  app.use(compression());
   app.use(express.json({ limit: '1mb' }));
   app.use(requestLogger(logger));
 
   if (enableStatusMonitor) {
     const statusMonitor = require('express-status-monitor');
     const monitor = statusMonitor();
+    app.use('/status', authenticate, authorizeRoles('admin', 'moderator'));
     app.use(monitor);
-    app.get('/status', monitor.pageRoute);
   }
 
   if (enableSwagger) {
