@@ -7,6 +7,7 @@ const createToken = (payload) =>
 
 const tokens = {
   admin: createToken({ sub: 'admin-1', role: 'admin' }),
+  moderator: createToken({ sub: 'moderator-1', role: 'moderator' }),
   teacher: createToken({ sub: 'teacher-1', role: 'teacher' }),
   student: createToken({
     sub: 'student-1',
@@ -93,10 +94,30 @@ describe('API server', () => {
     const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
     const { app } = buildApp({ enableStatusMonitor: true });
 
-    const res = await request(app).get('/status');
+    const res = await request(app)
+      .get('/status')
+      .set('Authorization', `Bearer ${tokens.admin}`);
 
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toContain('text/html');
+    warnSpy.mockRestore();
+  });
+
+  it('restricts status monitor to admins and moderators', async () => {
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const { app } = buildApp({ enableStatusMonitor: true });
+
+    const unauthorizedRes = await request(app).get('/status');
+    const forbiddenRes = await request(app)
+      .get('/status')
+      .set('Authorization', `Bearer ${tokens.teacher}`);
+    const moderatorRes = await request(app)
+      .get('/status')
+      .set('Authorization', `Bearer ${tokens.moderator}`);
+
+    expect(unauthorizedRes.status).toBe(401);
+    expect(forbiddenRes.status).toBe(403);
+    expect(moderatorRes.status).toBe(200);
     warnSpy.mockRestore();
   });
 
